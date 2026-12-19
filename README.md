@@ -21,8 +21,9 @@ protocol it needs to be honest.
 - the two baseline drivers (YOLO-World, Grounding DINO) used as zero-shot references.
 
 Not in this repository: the datasets (public, see below) and the trained checkpoints.
-Checkpoints of the main protocol are archived on Zenodo together with this release
-(DOI added on publication).
+An archived snapshot of this release is available on Zenodo:
+DOI [10.5281/zenodo.25418268](https://doi.org/10.5281/zenodo.25418268).
+Checkpoints of the main protocol are available from the corresponding author.
 
 ## Requirements
 
