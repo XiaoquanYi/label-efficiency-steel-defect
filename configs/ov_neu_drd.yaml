@@ -1,0 +1,93 @@
+# ============================================================
+# 可校准性修复版（DRD: Discriminative Residual Distillation）
+#
+# 动机（全部实测，见 runs/diagnose_image_embed.log、runs/check_centering.log、
+#       runs/eval_fewshot.log）：
+#   CLIP 图像嵌入 = 域分量 μ（‖μ‖≈0.89）+ 判别残差 δ（‖δ‖≈0.45），
+#   未见类类中心两两余弦 0.87~0.94。直接对齐整体嵌入，学生复现的是 μ，
+#   判别性丢失：学生 5-shot 0.4281 vs 冻结 CLIP 0.9047。
+#
+# 本配置的改动（相对 ov_neu.yaml）：
+#   1. vl_center > 0：先把学生/教师嵌入各自去 batch 均值，再对齐残差方向；
+#   2. vl_disc   > 0：在去均值空间做受控对比（同类近、异类远），
+#      直接优化"少量样本能否撑起一个类原型"；
+#   3. 为让 vl_proto 与残差项协同，vl_feat 降权（它会把学生往 μ 拉）。
+#
+# 只改蒸馏项，检测主干、数据、训练超参与 ov_neu.yaml 完全一致，
+# 保证与 a0_baseline 的比较可严格归因。
+# ============================================================
+
+project: runs
+name: ov_neu_drd
+
+data:
+  root: datasets/OV/neu_fold0
+  profile: neu
+  nc: 3
+  names: [crazing, inclusion, patches]
+  unseen_names: [pitted_surface, rolled_in_scale, scratches]
+  imgsz: 640
+  mosaic: 0.0
+  close_mosaic: 10
+  hsv_v: 0.4
+  flip_lr: 0.5
+
+model:
+  cfg: yolov8s.yaml
+  pretrained: yolov8s.pt
+  hf_width: 32
+  emb_dim: 128
+  use_hf: true
+  gate_mode: class
+
+teacher:
+  enable: true
+  name: openclip_vitb16
+  backend: auto
+  fp16: true
+  prompt_style: full
+  cache_dir: runs/cache
+
+loss:
+  hsic: 0.0
+  proto: 0.0
+  aux: 0.0
+  gate_l1: 0.0
+  proto_momentum: 0.99
+  temp: 0.07
+  margin_beta: 0.5
+
+  # 原有蒸馏项（降 vl_feat，避免把学生往域分量拉）
+  vl_feat: 0.1
+  vl_dist: 0.5
+  vl_proto: 0.2
+  # 框级 ROI 蒸馏：few-shot 评估用的是框级嵌入，这条路径必须训练，
+  # 否则评估走 align.proj（只学过整图 z）→ 精度被严重低估（实测 0.43 vs 0.90）
+  vl_roi: 0.5
+  vl_T: 2.0
+  vl_tau_teacher: 0.07
+  vl_neg: 0.0
+  vl_ramp_epochs: 10
+
+  # 新增：残差对齐 + 判别结构约束
+  vl_center: 0.5                   # 残差（去均值后）余弦对齐
+  vl_disc: 0.3                     # 去均值空间的受控对比
+  vl_tau_disc: 0.1                 # 对比温度
+
+train:
+  epochs: 100
+  batch: 16
+  workers: 4
+  optimizer: SGD
+  lr0: 0.01
+  lrf: 0.01
+  momentum: 0.937
+  weight_decay: 0.0005
+  warmup_epochs: 3
+  amp: true
+  seed: 0
+
+val:
+  conf: 0.001
+  iou: 0.7
+  val_every: 5

@@ -1,0 +1,25 @@
+# 第二篇在已有第一篇环境之上需要额外安装的依赖。
+# 关键：用 --no-deps 分批装，避免 pip 顺带升级 torch/torchvision
+#（实测会动到 2.6.0+cu124，一旦被换掉第一篇的 .venv-gpu 就废了）。
+#
+# 安装顺序：
+#   pip install --no-deps open_clip_torch timm regex ftfy huggingface_hub safetensors
+#   pip install tqdm httpx httpcore click hf_xet httpx2 tiktoken wcwidth
+
+open_clip_torch>=2.24
+timm>=0.9
+regex
+ftfy
+huggingface_hub
+safetensors
+tqdm
+httpx
+httpcore
+click
+hf_xet
+httpx2
+tiktoken
+wcwidth
+
+# 国内网络请先设镜像，否则会卡在 huggingface.co 超时：
+#   $env:HF_ENDPOINT='https://hf-mirror.com'

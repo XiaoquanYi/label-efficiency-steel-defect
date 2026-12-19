@@ -1,0 +1,78 @@
+# ============================================================
+# 第二篇跨域实验：NEU 训练 → GC10 开放词汇迁移
+#
+# 两种用法，别混：
+#   (1) 跨域泛化（严格）：data.root 指向 GC10 的 OV 视图，但只做 test，
+#       训练仍然用 ov_neu.yaml + NEU 权重。这是论文主表最后两列。
+#   (2) 同域复现（辅助）：在 GC10 上重训，验证结论不依赖单一数据集。
+#       那时把 name 改成 ov_gc10_vl 并延长 epochs（GC10 样本更多）。
+# ============================================================
+
+project: runs
+name: ov_gc10_transfer
+
+data:
+  root: datasets/OV/gc10_fold0
+  profile: gc10
+  nc: 6
+  names: [crease, crescent_gap, oil_spot, punching_hole, rolled_pit, water_spot]
+  unseen_names: [inclusion, silk_spot, waist_folding, welding_line]
+  imgsz: 640
+  mosaic: 0.0
+  close_mosaic: 10
+  hsv_v: 0.4
+  flip_lr: 0.5
+
+model:
+  cfg: yolov8s.yaml
+  pretrained: yolov8s.pt
+  hf_width: 32
+  emb_dim: 128
+  use_hf: true
+  gate_mode: class
+
+teacher:
+  enable: true
+  name: openclip_vitb16
+  backend: auto
+  fp16: true
+  # 跨域时 prompt 必须用 GC10 词表（inclusion 在两套数据里语义不同，
+  # prompt_template 已按 profile 区分，不要手动混用）
+  prompt_style: full
+  cache_dir: runs/cache
+
+loss:
+  hsic: 0.0
+  proto: 0.0
+  aux: 0.0
+  gate_l1: 0.0
+  proto_momentum: 0.99
+  temp: 0.07
+  margin_beta: 0.5
+
+  vl_feat: 0.5
+  vl_dist: 0.5
+  vl_proto: 0.2
+  vl_roi: 0.0
+  vl_T: 2.0
+  vl_tau_teacher: 0.07
+  vl_neg: 0.0
+  vl_ramp_epochs: 10
+
+train:
+  epochs: 100
+  batch: 16
+  workers: 4
+  optimizer: SGD
+  lr0: 0.01
+  lrf: 0.01
+  momentum: 0.937
+  weight_decay: 0.0005
+  warmup_epochs: 3
+  amp: true
+  seed: 0
+
+val:
+  conf: 0.001
+  iou: 0.7
+  val_every: 5

@@ -1,0 +1,26 @@
+# data and artefacts stay out of the repository
+datasets/
+runs/
+weights/
+*.pt
+*.pth
+*.onnx
+*.engine
+*.jpg
+*.jpeg
+*.png
+*.pdf
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

@@ -1,0 +1,81 @@
+# ============================================================
+# 第二篇 · 主线方案 C：类无关定位 + 少样本语义分类（新缺陷冷启动）
+#
+# 为什么这样设定（实测依据）：
+#   原"3 可见类 + 开放词汇蒸馏"方案下，检测候选框对未见类的召回只有 0.0697，
+#   分类侧学生 P3 特征上限也只有 0.48（教师 CLIP 0.905）。两个瓶颈都不是损失
+#   设计能修的，而是"检测头/骨干没见过这类目标"。
+#   因此改为：检测头只学"这里有没有缺陷"（nc=1），类别判定交给冻结 CLIP 在
+#   框级做少样本分类。未见类天然有候选框，新缺陷只需 1~5 张标注。
+#
+# 与第一篇的边界：第一篇是封闭集 6 类全监督 + 频域解耦；本篇是类无关定位 +
+#   语义先验冷启动 + 开放集拒绝，任务设定和评测口径都不同。
+# ============================================================
+
+project: runs
+name: agn_neu
+
+data:
+  root: datasets/OV/neu_fold0
+  profile: neu
+  nc: 3                            # 数据侧仍是 3 类（只用于加载标签），检测头会被压成 1
+  names: [crazing, inclusion, patches]
+  unseen_names: [pitted_surface, rolled_in_scale, scratches]
+  class_agnostic: true             # 关键开关：GT 类别压成 0，检测头 nc=1
+  imgsz: 320
+  mosaic: 0.0
+  close_mosaic: 10
+  hsv_v: 0.4
+  flip_lr: 0.5
+
+model:
+  cfg: yolov8s.yaml
+  pretrained: yolov8s.pt
+  hf_width: 32
+  emb_dim: 128
+  use_hf: true
+  gate_mode: class
+
+# 纯定位训练：不做蒸馏，教师不加载（省显存，也让"定位"与"分类"两条线可独立归因）
+teacher:
+  enable: false
+  name: openclip_vitb16
+  backend: auto
+  fp16: true
+  prompt_style: full
+  cache_dir: runs/cache
+
+loss:
+  hsic: 0.0
+  proto: 0.0
+  aux: 0.0
+  gate_l1: 0.0
+  proto_momentum: 0.99
+  temp: 0.07
+  margin_beta: 0.5
+  vl_feat: 0.0
+  vl_dist: 0.0
+  vl_proto: 0.0
+  vl_roi: 0.0
+  vl_T: 2.0
+  vl_tau_teacher: 0.07
+  vl_neg: 0.0
+  vl_ramp_epochs: 1
+
+train:
+  epochs: 100
+  batch: 16
+  workers: 4
+  optimizer: SGD
+  lr0: 0.01
+  lrf: 0.01
+  momentum: 0.937
+  weight_decay: 0.0005
+  warmup_epochs: 3
+  amp: true
+  seed: 0
+
+val:
+  conf: 0.001
+  iou: 0.7
+  val_every: 5
